@@ -5,3 +5,5 @@ build/*.elf
 build/*.oelf
 build/*.exe
 build/*.log
+build/pkg_obj/
+build/pkg_stage/
