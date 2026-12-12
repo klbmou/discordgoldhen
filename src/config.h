@@ -20,6 +20,7 @@ typedef struct {
     char source_path[256];
     int enabled;
     int show_idle;
+    int voice_enabled;
     int poll_interval_s;
     int debug;
 } dl_config_t;
@@ -28,6 +29,10 @@ extern dl_config_t g_cfg;
 
 void dl_config_defaults(dl_config_t *cfg);
 int dl_config_load(dl_config_t *cfg);
+int dl_config_load_silent(dl_config_t *cfg);
+int dl_config_save(const dl_config_t *cfg);
+void dl_config_mark_dirty(void);
+int dl_config_take_dirty(void);
 int dl_config_has_token(const dl_config_t *cfg);
 
 #endif

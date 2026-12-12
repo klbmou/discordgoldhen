@@ -67,6 +67,18 @@ static int parse_switch(const char *s)
     return 0;
 }
 
+static volatile int g_cfg_dirty;
+
+void dl_config_mark_dirty(void)
+{
+    g_cfg_dirty = 1;
+}
+
+int dl_config_take_dirty(void)
+{
+    return __sync_lock_test_and_set(&g_cfg_dirty, 0);
+}
+
 void dl_config_defaults(dl_config_t *cfg)
 {
     if (!cfg) {
@@ -75,6 +87,7 @@ void dl_config_defaults(dl_config_t *cfg)
     memset(cfg, 0, sizeof(*cfg));
     cfg->enabled = 1;
     cfg->show_idle = 0;
+    cfg->voice_enabled = 1;
     cfg->poll_interval_s = 3;
     copy_value(cfg->details, sizeof(cfg->details), "Playing on PlayStation 4");
     copy_value(cfg->state, sizeof(cfg->state), "PS4 13.52");
@@ -85,7 +98,7 @@ int dl_config_has_token(const dl_config_t *cfg)
     return cfg && cfg->token[0] != 0;
 }
 
-int dl_config_load(dl_config_t *cfg)
+static int config_read(dl_config_t *cfg, int verbose)
 {
     static const char *const paths[] = {
         DL_CONFIG_PATH,
@@ -110,7 +123,7 @@ int dl_config_load(dl_config_t *cfg)
     }
     if (!fp) {
         static int missing_logged;
-        if (!missing_logged) {
+        if (verbose && !missing_logged) {
             missing_logged = 1;
             dl_logf("config: not found (%s or %s)", DL_CONFIG_PATH, DL_CONFIG_PATH_ALT);
         }
@@ -169,6 +182,8 @@ int dl_config_load(dl_config_t *cfg)
             cfg->enabled = parse_switch(value);
         } else if (ieq(key, "show_idle")) {
             cfg->show_idle = parse_switch(value);
+        } else if (ieq(key, "voice_enabled") || ieq(key, "voice")) {
+            cfg->voice_enabled = parse_switch(value);
         } else if (ieq(key, "debug")) {
             cfg->debug = parse_switch(value);
         } else if (ieq(key, "poll_interval") || ieq(key, "poll_interval_s")) {
@@ -184,11 +199,61 @@ int dl_config_load(dl_config_t *cfg)
     }
     fclose(fp);
 
-    dl_logf("config: loaded %s (token=%s guild=%s channel=%s enabled=%d)",
-            cfg->source_path,
-            cfg->token[0] ? "set" : "missing",
-            cfg->guild_id[0] ? "set" : "empty",
-            cfg->channel_id[0] ? "set" : "empty",
-            cfg->enabled);
+    if (verbose) {
+        dl_logf("config: loaded %s (token=%s guild=%s channel=%s enabled=%d voice=%d)",
+                cfg->source_path,
+                cfg->token[0] ? "set" : "missing",
+                cfg->guild_id[0] ? "set" : "empty",
+                cfg->channel_id[0] ? "set" : "empty",
+                cfg->enabled,
+                cfg->voice_enabled);
+    }
+    return 0;
+}
+
+int dl_config_load(dl_config_t *cfg)
+{
+    return config_read(cfg, 1);
+}
+
+int dl_config_load_silent(dl_config_t *cfg)
+{
+    return config_read(cfg, 0);
+}
+
+int dl_config_save(const dl_config_t *cfg)
+{
+    FILE *fp;
+
+    if (!cfg) {
+        return -1;
+    }
+    fp = fopen(DL_CONFIG_PATH ".tmp", "wb");
+    if (!fp) {
+        dl_logf("config: cannot write %s", DL_CONFIG_PATH);
+        return -1;
+    }
+    fprintf(fp, "token=%s\n", cfg->token);
+    fprintf(fp, "guild_id=%s\n", cfg->guild_id);
+    fprintf(fp, "channel_id=%s\n", cfg->channel_id);
+    fprintf(fp, "application_id=%s\n", cfg->application_id);
+    fprintf(fp, "details=%s\n", cfg->details);
+    fprintf(fp, "state=%s\n", cfg->state);
+    fprintf(fp, "large_image=%s\n", cfg->large_image);
+    fprintf(fp, "small_image=%s\n", cfg->small_image);
+    fprintf(fp, "name_override=%s\n", cfg->name_override);
+    fprintf(fp, "enabled=%d\n", cfg->enabled ? 1 : 0);
+    fprintf(fp, "show_idle=%d\n", cfg->show_idle ? 1 : 0);
+    fprintf(fp, "voice_enabled=%d\n", cfg->voice_enabled ? 1 : 0);
+    fprintf(fp, "poll_interval_s=%d\n", cfg->poll_interval_s);
+    fprintf(fp, "debug=%d\n", cfg->debug ? 1 : 0);
+    if (fclose(fp) != 0 ||
+        rename(DL_CONFIG_PATH ".tmp", DL_CONFIG_PATH) != 0) {
+        remove(DL_CONFIG_PATH ".tmp");
+        dl_logf("config: save failed");
+        return -1;
+    }
+    dl_config_mark_dirty();
+    dl_logf("config: saved %s", DL_CONFIG_PATH);
     return 0;
 }

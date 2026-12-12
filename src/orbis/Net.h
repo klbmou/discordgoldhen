@@ -11,6 +11,8 @@ extern "C" {
 #endif
 
 #define ORBIS_NET_SOL_SOCKET 0xffff
+#define ORBIS_NET_SO_REUSEADDR 0x4
+#define ORBIS_NET_ERROR_EBUSY 0x80410110
 #define ORBIS_NET_SO_SNDTIMEO 0x1005
 #define ORBIS_NET_SO_RCVTIMEO 0x1006
 #define ORBIS_NET_SO_NBIO 0x2000
@@ -37,6 +39,8 @@ int sceNetInit(void);
 int sceNetPoolCreate(const char *name, int size, int flags);
 OrbisNetId sceNetSocket(const char *name, int domain, int type, int protocol);
 int sceNetBind(OrbisNetId s, const OrbisNetSockaddr *name, OrbisNetSocklen_t namelen);
+int sceNetListen(OrbisNetId s, int backlog);
+OrbisNetId sceNetAccept(OrbisNetId s, OrbisNetSockaddr *addr, OrbisNetSocklen_t *addrlen);
 int sceNetConnect(OrbisNetId s, const OrbisNetSockaddr *name, OrbisNetSocklen_t namelen);
 int sceNetSetsockopt(OrbisNetId s, int level, int optname, const void *optval, OrbisNetSocklen_t optlen);
 int sceNetSend(OrbisNetId s, const void *msg, size_t len, int flags);

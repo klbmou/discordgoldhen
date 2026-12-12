@@ -93,7 +93,8 @@ static void next_mask(unsigned char mk[4]){
     mk[2]=(unsigned char)((mk_seed>>16)&0xff); mk[3]=(unsigned char)((mk_seed>>24)&0xff);
 }
 
-int ws_connect(ws_t *w, const char *host, int port, const char *resource, const char *key){
+int ws_connect_ex(ws_t *w, const char *host, int port, const char *resource,
+                  const char *key, const char *extra_headers){
     memset(w,0,sizeof(*w));
     w->fd = -1;
     w->sock = -1;
@@ -221,11 +222,12 @@ int ws_connect(ws_t *w, const char *host, int port, const char *resource, const 
      * ignores requests it can't route. */
     char req[640]; int n=snprintf(req,sizeof req,
         "GET %s HTTP/1.1\r\nHost: %s\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+        "%s"
         "User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
         "(KHTML, like Gecko) discord/1.0.9175 Chrome/122.0.6261.112 Electron/30.0.8 "
         "Safari/537.36\r\n"
         "Sec-WebSocket-Key: %s\r\nSec-WebSocket-Version: 13\r\n\r\n",
-        resource?resource:"/", host, key);
+        resource?resource:"/", host, extra_headers?extra_headers:"", key);
     if(n < 0 || (size_t)n >= sizeof req){
         log_msg("ws: handshake request too long");
         goto fail;
@@ -283,6 +285,11 @@ fail:
     ws_frag_reset(&w->fragments);
     w->connected=0; w->tls=NULL; w->fd=-1; w->sock=-1;
     return -9;
+}
+
+int ws_connect(ws_t *w, const char *host, int port, const char *resource,
+               const char *key){
+    return ws_connect_ex(w, host, port, resource, key, NULL);
 }
 
 int ws_send_text(ws_t *w, const char *msg, size_t len){

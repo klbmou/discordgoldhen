@@ -1396,3 +1396,15 @@ void dl_voice_stop(void)
     memset(g_ctl.endpoint, 0, sizeof(g_ctl.endpoint));
     vunlock();
 }
+
+void dl_voice_get_status(char *channel_id, size_t cap, int *active)
+{
+    vlock();
+    if (channel_id && cap) {
+        copy_text(channel_id, cap, g_ctl.channel_id);
+    }
+    if (active) {
+        *active = g_ctl.running ? 1 : 0;
+    }
+    vunlock();
+}

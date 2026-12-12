@@ -49,6 +49,7 @@ static volatile int g_stop;
 static volatile int g_running;
 static OrbisPthread g_thread;
 static char g_current_tid[16];
+static char g_current_game[128];
 static int g_have_presence;
 static int64_t g_started_epoch;
 static int g_lock_owned;
@@ -997,6 +998,8 @@ static int update_presence(dl_session_t *s, int force)
                 dl_logf("presence: %s (%s)", act.name, title_id);
                 strncpy(g_current_tid, title_id, sizeof(g_current_tid) - 1);
                 g_current_tid[sizeof(g_current_tid) - 1] = 0;
+                strncpy(g_current_game, act.name, sizeof(g_current_game) - 1);
+                g_current_game[sizeof(g_current_game) - 1] = 0;
                 g_have_presence = 1;
             }
         }
@@ -1013,6 +1016,7 @@ static int update_presence(dl_session_t *s, int force)
                 if (dl_discord_set_activity(&act) == 0) {
                     dl_logf("presence: idle");
                     g_current_tid[0] = 0;
+                    g_current_game[0] = 0;
                     g_have_presence = 0;
                     g_started_epoch = 0;
                 }
@@ -1021,6 +1025,7 @@ static int update_presence(dl_session_t *s, int force)
             if (dl_discord_clear_activity() == 0) {
                 dl_logf("presence: cleared");
                 g_current_tid[0] = 0;
+                g_current_game[0] = 0;
                 g_have_presence = 0;
                 g_started_epoch = 0;
             }
@@ -1103,6 +1108,7 @@ static void *worker_main(void *arg)
             qos_token[sizeof(qos_token) - 1] = 0;
         }
         g_current_tid[0] = 0;
+        g_current_game[0] = 0;
         g_have_presence = 0;
         g_started_epoch = 0;
         dl_logf("worker: connected to Discord gateway");
@@ -1111,13 +1117,21 @@ static void *worker_main(void *arg)
             notified = 1;
             rejected_notified = 0;
         }
-        if (g_cfg.guild_id[0] && g_cfg.channel_id[0]) {
+        if (g_cfg.voice_enabled && g_cfg.guild_id[0] && g_cfg.channel_id[0]) {
             if (dl_voice_start(active_token, g_cfg.guild_id, g_cfg.channel_id) == 0) {
                 voice_join_channel(&g_session);
             }
         } else {
-            dl_dbgf("worker: voice channel not configured");
+            dl_dbgf("worker: voice not active");
         }
+        char joined_guild[64];
+        char joined_channel[64];
+        int joined_voice;
+        strncpy(joined_guild, g_cfg.guild_id, sizeof(joined_guild) - 1);
+        joined_guild[sizeof(joined_guild) - 1] = 0;
+        strncpy(joined_channel, g_cfg.channel_id, sizeof(joined_channel) - 1);
+        joined_channel[sizeof(joined_channel) - 1] = 0;
+        joined_voice = g_cfg.voice_enabled;
         update_presence(&g_session, 1);
         int64_t next_detect = orbis_mono_s() + g_cfg.poll_interval_s;
         int64_t next_lock_refresh = orbis_mono_s() + 60;
@@ -1127,6 +1141,19 @@ static void *worker_main(void *arg)
             if (orbis_mono_s() >= next_lock_refresh) {
                 lock_refresh();
                 next_lock_refresh = orbis_mono_s() + 60;
+            }
+            if (dl_config_take_dirty()) {
+                dl_config_load(&g_cfg);
+                dl_log_set_debug(g_cfg.debug);
+                if (!g_cfg.enabled ||
+                    strcmp(g_cfg.token, active_token) != 0 ||
+                    strcmp(g_cfg.guild_id, joined_guild) != 0 ||
+                    strcmp(g_cfg.channel_id, joined_channel) != 0 ||
+                    g_cfg.voice_enabled != joined_voice) {
+                    dl_logf("worker: config changed, reconnecting");
+                    break;
+                }
+                update_presence(&g_session, 1);
             }
             tick_rc = session_tick(&g_session);
             if (tick_rc != 0) {
@@ -1214,4 +1241,18 @@ void dl_worker_stop(void)
     scePthreadJoin(g_thread, NULL);
     g_running = 0;
     lock_release();
+}
+
+void dl_discord_get_status(dl_status_t *st)
+{
+    if (!st) {
+        return;
+    }
+    memset(st, 0, sizeof(*st));
+    st->connected = g_session.connected ? 1 : 0;
+    st->presence = g_have_presence ? 1 : 0;
+    strncpy(st->game, g_current_game, sizeof(st->game) - 1);
+    strncpy(st->title_id, g_current_tid, sizeof(st->title_id) - 1);
+    dl_voice_get_status(st->voice_channel, sizeof(st->voice_channel),
+                        &st->voice_active);
 }

@@ -41,6 +41,8 @@ clang %COMMON% -c "%SRC%\detect.c" -o "%OBJ%\detect.o" || goto :fail
 clang %COMMON% -c "%SRC%\discord_client.c" -o "%OBJ%\discord_client.o" || goto :fail
 clang %COMMON% -c "%SRC%\ws.c" -o "%OBJ%\ws.o" || goto :fail
 clang %COMMON% -c "%SRC%\voice.c" -o "%OBJ%\voice.o" || goto :fail
+clang %COMMON% -c "%SRC%\qr.c" -o "%OBJ%\qr.o" || goto :fail
+clang %COMMON% -c "%SRC%\web_ui.c" -o "%OBJ%\web_ui.o" || goto :fail
 
 echo [2/5] Compiling vendored gateway sources...
 clang %COMMON% -c "%RPC%\tls.c" -o "%OBJ%\tls.o" || goto :fail
