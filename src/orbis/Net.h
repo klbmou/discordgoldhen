@@ -1,0 +1,52 @@
+#ifndef _SCE_NET_H_
+#define _SCE_NET_H_
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include <orbis/_types/net.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define ORBIS_NET_SOL_SOCKET 0xffff
+#define ORBIS_NET_SO_SNDTIMEO 0x1005
+#define ORBIS_NET_SO_RCVTIMEO 0x1006
+#define ORBIS_NET_SO_NBIO 0x2000
+
+#ifndef SO_SNDTIMEO
+#define SO_SNDTIMEO ORBIS_NET_SO_SNDTIMEO
+#endif
+#ifndef SO_RCVTIMEO
+#define SO_RCVTIMEO ORBIS_NET_SO_RCVTIMEO
+#endif
+#ifndef SO_NBIO
+#define SO_NBIO ORBIS_NET_SO_NBIO
+#endif
+#ifndef SOL_SOCKET
+#define SOL_SOCKET ORBIS_NET_SOL_SOCKET
+#endif
+
+typedef struct OrbisNetInAddr {
+    OrbisNetInAddr_t s_addr;
+} OrbisNetInAddr;
+
+int sceNetInit(void);
+int sceNetPoolCreate(const char *name, int size, int flags);
+OrbisNetId sceNetSocket(const char *name, int domain, int type, int protocol);
+int sceNetConnect(OrbisNetId s, const OrbisNetSockaddr *name, OrbisNetSocklen_t namelen);
+int sceNetSetsockopt(OrbisNetId s, int level, int optname, const void *optval, OrbisNetSocklen_t optlen);
+int sceNetSend(OrbisNetId s, const void *msg, size_t len, int flags);
+int sceNetRecv(OrbisNetId s, void *buf, size_t len, int flags);
+int sceNetSocketClose(OrbisNetId s);
+int sceNetResolverCreate(const char *name, OrbisNetId memid, unsigned int flags);
+int sceNetResolverStartNtoa(int rid, const char *host, OrbisNetInAddr *addr,
+                            unsigned int timeout_us, int retry, unsigned int flags);
+int sceNetResolverDestroy(int rid);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif

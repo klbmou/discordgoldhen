@@ -1,11 +1,3 @@
-/*
- * discord_lite - minimal GoldHEN background plugin (.prx)
- *
- * Shows a PS4 system notification on load, then idles. Built against the
- * GoldHEN Plugins SDK CRT (crt/crtprx.c), which provides _init/_fini and
- * dispatches to module_start/module_stop.
- */
-
 #include <stddef.h>
 #include <stdio.h>
 #include <string.h>
@@ -15,28 +7,30 @@
 #include "GoldHEN.h"
 #include "Utilities.h"
 
+#include "log.h"
+#include "runtime.h"
+
 #define PLUGIN_NAME "discord_lite"
-#define NOTIFY_TEXT "Discord Lite Plugin Loaded!"
-
-static void plugin_notify(const char *text)
-{
-    OrbisNotificationRequest request;
-
-    memset(&request, 0, sizeof(request));
-    request.type = NotificationRequest;
-    request.msgId = -1;
-    strncpy(request.message, text, sizeof(request.message) - 1);
-
-    sceKernelSendNotificationRequest(0, &request, sizeof(request), 0);
-}
 
 int module_start(size_t args, const void *argp)
 {
+    int rc;
+
     (void)args;
     (void)argp;
 
-    klog(PLUGIN_NAME ": loaded (GoldHEN SDK 0x%08X)\n", sys_sdk_version());
-    plugin_notify(NOTIFY_TEXT);
+    dl_log_init();
+    dl_logf(PLUGIN_NAME ": loaded (GoldHEN SDK 0x%08X)", sys_sdk_version());
+
+    rc = dl_worker_start();
+    if (rc == 0) {
+        dl_logf(PLUGIN_NAME ": background worker started");
+    } else if (rc > 0) {
+        dl_logf(PLUGIN_NAME ": another instance owns the Discord session");
+    } else {
+        dl_logf(PLUGIN_NAME ": background worker failed to start");
+        klog(PLUGIN_NAME ": worker start failed\n");
+    }
     return 0;
 }
 
@@ -45,6 +39,8 @@ int module_stop(size_t args, const void *argp)
     (void)args;
     (void)argp;
 
-    klog(PLUGIN_NAME ": unloaded\n");
+    dl_logf(PLUGIN_NAME ": unloading");
+    dl_worker_stop();
+    dl_log_close();
     return 0;
 }
