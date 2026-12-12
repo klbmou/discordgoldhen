@@ -1,0 +1,7 @@
+deps/
+build/obj/
+build/*.o
+build/*.elf
+build/*.oelf
+build/*.exe
+build/*.log
