@@ -3,6 +3,7 @@
 #include "detect.h"
 #include "log.h"
 #include "runtime.h"
+#include "voice.h"
 
 #include <fcntl.h>
 #include <limits.h>
@@ -583,6 +584,7 @@ static void session_close(dl_session_t *s)
     if (!s) {
         return;
     }
+    dl_voice_stop();
     ws_close(&s->ws);
     s->connected = 0;
     session_clear(s);
@@ -785,6 +787,96 @@ int dl_discord_clear_activity(void)
     return send_presence(&g_session, NULL, 1);
 }
 
+static int jl_text(const jl_val_t *v, char *out, size_t cap)
+{
+    size_t n;
+
+    if (!v || v->type != JL_STRING || !v->str || !out || cap == 0) {
+        return -1;
+    }
+    n = v->strlen < cap - 1 ? v->strlen : cap - 1;
+    memcpy(out, v->str, n);
+    out[n] = 0;
+    return 0;
+}
+
+static void voice_join_channel(dl_session_t *s)
+{
+    jl_val_t *root;
+    jl_val_t *d;
+    char *text;
+
+    if (!s->connected) {
+        return;
+    }
+    if (!g_cfg.guild_id[0] || !g_cfg.channel_id[0]) {
+        dl_logf("voice: guild_id or channel_id empty, voice disabled");
+        return;
+    }
+    root = jl_new_object();
+    d = jl_new_object();
+    if (!root || !d) {
+        jl_free(root);
+        jl_free(d);
+        return;
+    }
+    jl_obj_set(root, "op", jl_new_int(4));
+    jl_obj_set(d, "guild_id", jl_new_string(g_cfg.guild_id));
+    jl_obj_set(d, "channel_id", jl_new_string(g_cfg.channel_id));
+    jl_obj_set(d, "self_mute", jl_new_bool(0));
+    jl_obj_set(d, "self_deaf", jl_new_bool(0));
+    jl_obj_set(root, "d", d);
+    text = jl_stringify(root);
+    jl_free(root);
+    if (!text) {
+        return;
+    }
+    if (ws_send_text(&s->ws, text, strlen(text)) < 0) {
+        dl_logf("voice: channel join send failed");
+    } else {
+        dl_logf("voice: joining channel %s", g_cfg.channel_id);
+    }
+    free(text);
+}
+
+static void gateway_dispatch(const char *buf, size_t len)
+{
+    jl_val_t *root = jl_parse(buf, len);
+    jl_val_t *t;
+    jl_val_t *d;
+
+    if (!root || root->type != JL_OBJECT) {
+        jl_free(root);
+        return;
+    }
+    t = jl_obj_get(root, "t");
+    d = jl_obj_get(root, "d");
+    if (t && t->type == JL_STRING && t->str && d && d->type == JL_OBJECT) {
+        if (t->strlen == 18 && !memcmp(t->str, "VOICE_STATE_UPDATE", 18)) {
+            char user[32] = "";
+            char session[128] = "";
+            char channel[64] = "";
+            char guild[64] = "";
+
+            jl_text(jl_obj_get(d, "user_id"), user, sizeof(user));
+            jl_text(jl_obj_get(d, "session_id"), session, sizeof(session));
+            jl_text(jl_obj_get(d, "channel_id"), channel, sizeof(channel));
+            jl_text(jl_obj_get(d, "guild_id"), guild, sizeof(guild));
+            dl_voice_on_state(user, session, channel, guild);
+        } else if (t->strlen == 19 &&
+                   !memcmp(t->str, "VOICE_SERVER_UPDATE", 19)) {
+            char token[512] = "";
+            char endpoint[256] = "";
+
+            jl_text(jl_obj_get(d, "token"), token, sizeof(token));
+            jl_text(jl_obj_get(d, "endpoint"), endpoint, sizeof(endpoint));
+            dl_voice_on_server(token, endpoint);
+            memset(token, 0, sizeof(token));
+        }
+    }
+    jl_free(root);
+}
+
 static int session_tick(dl_session_t *s)
 {
     char buf[2048];
@@ -853,6 +945,7 @@ static int session_tick(dl_session_t *s)
         switch (gw_op(buf, (size_t)nr)) {
         case 0:
             gw_seq(s, buf, (size_t)nr);
+            gateway_dispatch(buf, (size_t)nr);
             break;
         case 7:
             dl_logf("discord: reconnect requested");
@@ -1017,6 +1110,13 @@ static void *worker_main(void *arg)
             dl_notify("Discord Rich Presence connected");
             notified = 1;
             rejected_notified = 0;
+        }
+        if (g_cfg.guild_id[0] && g_cfg.channel_id[0]) {
+            if (dl_voice_start(active_token, g_cfg.guild_id, g_cfg.channel_id) == 0) {
+                voice_join_channel(&g_session);
+            }
+        } else {
+            dl_dbgf("worker: voice channel not configured");
         }
         update_presence(&g_session, 1);
         int64_t next_detect = orbis_mono_s() + g_cfg.poll_interval_s;

@@ -40,6 +40,7 @@ clang %COMMON% -c "%SRC%\compat.c" -o "%OBJ%\compat.o" || goto :fail
 clang %COMMON% -c "%SRC%\detect.c" -o "%OBJ%\detect.o" || goto :fail
 clang %COMMON% -c "%SRC%\discord_client.c" -o "%OBJ%\discord_client.o" || goto :fail
 clang %COMMON% -c "%SRC%\ws.c" -o "%OBJ%\ws.o" || goto :fail
+clang %COMMON% -c "%SRC%\voice.c" -o "%OBJ%\voice.o" || goto :fail
 
 echo [2/5] Compiling vendored gateway sources...
 clang %COMMON% -c "%RPC%\tls.c" -o "%OBJ%\tls.o" || goto :fail
@@ -60,7 +61,7 @@ for %%F in ("%MBED%\library\*.c") do (
 echo [4/5] Linking plugin ELF...
 if exist "%OBJ%\objects.rsp" del "%OBJ%\objects.rsp"
 for %%F in ("%OBJ%\*.o") do @echo "%%~fF">>"%OBJ%\objects.rsp"
-ld.lld -m elf_x86_64 -pie --script "%OO_PS4_TOOLCHAIN%\link.x" -e _init --eh-frame-hdr -L"%OO_PS4_TOOLCHAIN%\lib" @"%OBJ%\objects.rsp" -lSceLibcInternal -lkernel -lSceSysmodule -lSceNet -lSceNetCtl -lSceSystemService -lSceLncUtil -lSceRandom -o "%BUILD%\discord_lite.elf" || goto :fail
+ld.lld -m elf_x86_64 -pie --script "%OO_PS4_TOOLCHAIN%\link.x" -e _init --eh-frame-hdr -L"%OO_PS4_TOOLCHAIN%\lib" @"%OBJ%\objects.rsp" -lSceLibcInternal -lkernel -lSceSysmodule -lSceNet -lSceNetCtl -lSceSystemService -lSceLncUtil -lSceRandom -lSceAudioIn -lSceAudioOut -lSceOpusCeltDec -lSceOpusCeltEnc -o "%BUILD%\discord_lite.elf" || goto :fail
 
 echo [5/5] Creating fSELF prx...
 pushd "%BUILD%"

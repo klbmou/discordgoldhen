@@ -9,6 +9,7 @@
 
 #include "log.h"
 #include "runtime.h"
+#include "voice.h"
 
 #define PLUGIN_NAME "discord_lite"
 
@@ -41,6 +42,7 @@ int module_stop(size_t args, const void *argp)
 
     dl_logf(PLUGIN_NAME ": unloading");
     dl_worker_stop();
+    dl_voice_stop();
     dl_log_close();
     return 0;
 }
